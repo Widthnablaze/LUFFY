@@ -1,0 +1,101 @@
+name: Update README TODO list
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+
+      - name: Apply main-to-dev TODO list changes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path('README.md')
+          text = path.read_text()
+          lines = text.splitlines(keepends=True)
+
+          removals = {
+              ('luffy/deepscaler/utils.py', 45),
+              ('luffy/deepscaler/utils.py', 46),
+              ('luffy/deepscaler/utils.py', 47),
+              ('luffy/deepscaler/utils.py', 48),
+              ('luffy/deepscaler/utils.py', 49),
+              ('luffy/verl/verl/protocol.py', 114),
+              ('luffy/verl/verl/protocol.py', 115),
+              ('luffy/verl/verl/protocol.py', 116),
+              ('luffy/verl/verl/protocol.py', 131),
+              ('luffy/verl/verl/protocol.py', 132),
+              ('luffy/verl/verl/protocol.py', 134),
+          }
+          updates = {
+              ('luffy/deepscaler/utils.py', 88): 107,
+              ('luffy/deepscaler/utils.py', 89): 108,
+              ('luffy/deepscaler/utils.py', 90): 109,
+              ('luffy/deepscaler/utils.py', 91): 110,
+              ('luffy/deepscaler/utils.py', 92): 111,
+              ('luffy/deepscaler/utils.py', 93): 112,
+              ('luffy/deepscaler/utils.py', 94): 113,
+              ('luffy/deepscaler/utils.py', 95): 114,
+              ('luffy/verl/verl/protocol.py', 117): 114,
+              ('luffy/verl/verl/protocol.py', 118): 115,
+              ('luffy/verl/verl/protocol.py', 133): 136,
+              ('luffy/verl/verl/protocol.py', 135): 137,
+              ('luffy/verl/verl/protocol.py', 156): 169,
+              ('luffy/verl/verl/protocol.py', 252): 265,
+              ('luffy/verl/verl/protocol.py', 338): 351,
+          }
+
+          pattern = re.compile(r'^(- \[ \] \*\*)([^*]+):(\d+)(\*\* - .*)$')
+          found_removals = set()
+          found_updates = set()
+          output = []
+          for line in lines:
+              body = line.rstrip('\r\n')
+              ending = line[len(body):]
+              match = pattern.match(body)
+              if not match:
+                  output.append(line)
+                  continue
+              prefix, file_path, old_number, suffix = match.groups()
+              old_key = (file_path, int(old_number))
+              if old_key in removals:
+                  found_removals.add(old_key)
+                  continue
+              if old_key in updates:
+                  found_updates.add(old_key)
+                  new_number = updates[old_key]
+                  body = prefix + file_path + ':' + str(new_number) + suffix
+              output.append(body + ending)
+
+          missing_removals = removals - found_removals
+          missing_updates = set(updates) - found_updates
+          if missing_removals or missing_updates:
+              raise RuntimeError(f'Missing expected entries: removals={missing_removals}, updates={missing_updates}')
+
+          path.write_text(''.join(output))
+          print(f'Removed {len(found_removals)} completed TODO entries; updated {len(found_updates)} line numbers.')
+          assert path.read_text().count('### 📝 Complete TODO List') == 1
+          PY
+
+          git add README.md
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Update README TODO list for main-to-dev changes'
+            git push origin HEAD:dev
+          else
+            echo 'No README changes were needed.'
+          fi
